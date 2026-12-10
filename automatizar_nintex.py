@@ -662,8 +662,11 @@ def descargar_adjunto(
     item_dir: Path,
     logger: logging.Logger,
 ) -> Path:
+    from selenium.common.exceptions import TimeoutException
     from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By
+    from selenium.webdriver.support import expected_conditions as EC
+    from selenium.webdriver.support.ui import WebDriverWait
 
     item_dir.mkdir(parents=True, exist_ok=True)
     configurar_descargas(driver, item_dir)
@@ -708,6 +711,16 @@ def descargar_adjunto(
                 exc,
             )
             ActionChains(driver).move_to_element(control).click().pause(0.2).click().perform()
+
+    try:
+        alert = WebDriverWait(
+            driver,
+            env_int("NINTEX_DOWNLOAD_ALERT_TIMEOUT", 10),
+        ).until(EC.alert_is_present())
+        logger.info("Alerta de seguridad de descarga detectada; aceptando con OK.")
+        alert.accept()
+    except TimeoutException:
+        logger.info("La descarga no mostró una alerta de confirmación.")
 
     downloaded = esperar_descarga(
         item_dir,
