@@ -745,6 +745,17 @@ def descargar_adjunto(
     time.sleep(3)
 
     existentes = {path for path in item_dir.iterdir() if path.is_file()}
+    downloaded = None
+
+    def aceptar_alerta_descarga(timeout: int) -> bool:
+        try:
+            alert = WebDriverWait(driver, timeout).until(EC.alert_is_present())
+            logger.info("Alerta de seguridad de descarga detectada; aceptando con OK.")
+            alert.accept()
+            return True
+        except TimeoutException:
+            return False
+
     anchor_candidates = buscar_adjuntos_excel(driver)
     if anchor_candidates:
         candidate = seleccionar_adjunto(anchor_candidates)
@@ -776,31 +787,58 @@ def descargar_adjunto(
         logger.info("Elemento Nintex seleccionado: %s", visual.get("html"))
         driver.execute_script("arguments[0].scrollIntoView({block:'center'});", control)
         time.sleep(0.5)
-        try:
-            ActionChains(driver).move_to_element(control).pause(0.5).double_click().perform()
-            logger.info("Doble clic físico realizado sobre el adjunto.")
-        except Exception as exc:
-            logger.warning(
-                "Falló el doble clic físico (%s); se intentarán dos clics consecutivos.",
-                exc,
-            )
-            ActionChains(driver).move_to_element(control).click().pause(0.2).click().perform()
+        click_attempts = env_int("NINTEX_DOWNLOAD_CLICK_ATTEMPTS", 3)
+        full_timeout = env_int("NINTEX_DOWNLOAD_TIMEOUT", 120)
+        retry_wait = env_int("NINTEX_DOWNLOAD_RETRY_WAIT", 8)
+        alert_wait = env_int("NINTEX_DOWNLOAD_ALERT_TIMEOUT", 5)
+        last_error = None
+        for attempt in range(1, click_attempts + 1):
+            try:
+                if attempt == 1:
+                    ActionChains(driver).move_to_element(control).pause(0.5).double_click().perform()
+                    logger.info("Doble clic físico realizado sobre el adjunto.")
+                elif attempt == 2:
+                    ActionChains(driver).move_to_element(control).click().pause(0.8).double_click().perform()
+                    logger.info("Adjunto seleccionado y doble clic repetido (intento 2).")
+                else:
+                    driver.execute_script(
+                        "arguments[0].dispatchEvent(new MouseEvent('dblclick', "
+                        "{bubbles:true, cancelable:true, view:window}));",
+                        control,
+                    )
+                    logger.info("Evento alternativo de doble clic enviado (intento %d).", attempt)
+            except Exception as exc:
+                last_error = exc
+                logger.warning("Falló la interacción con el adjunto en intento %d: %s", attempt, exc)
+                continue
 
-    try:
-        alert = WebDriverWait(
-            driver,
-            env_int("NINTEX_DOWNLOAD_ALERT_TIMEOUT", 10),
-        ).until(EC.alert_is_present())
-        logger.info("Alerta de seguridad de descarga detectada; aceptando con OK.")
-        alert.accept()
-    except TimeoutException:
-        logger.info("La descarga no mostró una alerta de confirmación.")
+            if not aceptar_alerta_descarga(alert_wait):
+                logger.info("El intento %d no mostró alerta de descarga.", attempt)
+            wait_for_file = full_timeout if attempt == click_attempts else retry_wait
+            try:
+                downloaded = esperar_descarga(item_dir, existentes, wait_for_file)
+                break
+            except TimeoutError as exc:
+                last_error = exc
+                if attempt < click_attempts:
+                    logger.warning(
+                        "No se detectó el archivo tras el intento %d; se reintentará el adjunto.",
+                        attempt,
+                    )
 
-    downloaded = esperar_descarga(
-        item_dir,
-        existentes,
-        env_int("NINTEX_DOWNLOAD_TIMEOUT", 120),
-    )
+        if downloaded is None:
+            raise TimeoutError(
+                f"No se pudo descargar el adjunto después de {click_attempts} intentos."
+            ) from last_error
+
+    if downloaded is None:
+        if not aceptar_alerta_descarga(env_int("NINTEX_DOWNLOAD_ALERT_TIMEOUT", 10)):
+            logger.info("La descarga no mostró una alerta de confirmación.")
+        downloaded = esperar_descarga(
+            item_dir,
+            existentes,
+            env_int("NINTEX_DOWNLOAD_TIMEOUT", 120),
+        )
     if downloaded.suffix.lower() not in EXCEL_EXTENSIONS:
         raise RuntimeError(f"El adjunto descargado no es un Excel válido: {downloaded.name}")
     logger.info("Excel descargado: %s", downloaded)
