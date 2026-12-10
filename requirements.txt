@@ -1,0 +1,10 @@
+keyring
+numpy
+openpyxl
+oracledb
+pandas
+paramiko
+selenium>=4.15
+sshtunnel
+tqdm
+

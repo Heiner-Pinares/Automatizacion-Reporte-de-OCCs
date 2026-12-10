@@ -1,0 +1,24 @@
+
+[2026-07-02 13:27:43]: | INICIO DE PROCESO
+
+[2026-07-02 13:27:43]: | Probando conexión al servidor destino...
+
+[2026-07-02 13:27:43]: | Detectando caso del archivo...
+
+[2026-07-02 13:27:45]: | Archivo leído: 20260701 - Carga OCC - Reclamos.xlsx
+
+[2026-07-02 13:27:45]: | Cantidad de columnas detectadas: 16
+
+[2026-07-02 13:27:45]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CUSTOMER ID', 'ESTADO', 'CICLO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN', 'VALID_FROM', 'CONTADOR']
+
+[2026-07-02 13:27:45]: | Caso detectado por nombre de columnas: CASO_2
+
+[2026-07-02 13:27:45]: | Caso detectado finalmente: CASO_2
+
+[2026-07-02 13:27:45]: | Preparando información para CASO_2...
+
+[2026-07-02 13:27:45]: | ERROR:
+
+Length mismatch: Expected axis has 16 elements, new values have 19 elements
+
+[2026-07-02 13:27:45]: | FIN DE PROCESO

@@ -1,0 +1,77 @@
+import logging
+import unittest
+
+from automatizar_nintex import (
+    canonical_url,
+    normalizar,
+    obtener_pendientes,
+    parsear_items,
+    seleccionar_adjunto,
+)
+
+
+SAMPLE_QUERY = (
+    "http://wfportalnintex/dir/operacionescomerciales/ServiciosFacturacion/"
+    "_vti_bin/owssvr.dll?XMLDATA=1&List=%7BLIST%7D&View=%7BVIEW%7D&"
+    "RootFolder=%2Fdir%2Foperacionescomerciales%2FServiciosFacturacion%2FServiciosFacturacion"
+)
+
+SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
+<xml xmlns:s="uuid:BDC6E3F0-6DA3-11d1-A2A3-00AA00C14882"
+     xmlns:rs="urn:schemas-microsoft-com:rowset"
+     xmlns:z="#RowsetSchema">
+  <s:Schema>
+    <s:ElementType name="row">
+      <s:AttributeType name="ows_FileLeafRef" rs:name="Nombre" />
+      <s:AttributeType name="ows_VF_x0020_Estado" rs:name="VF Estado" />
+    </s:ElementType>
+  </s:Schema>
+  <rs:data ItemCount="2">
+    <z:row ows_FileLeafRef="123;#000123.xml" ows_VF_x0020_Estado="string;#En proceso"
+           ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000123.xml" />
+    <z:row ows_FileLeafRef="124;#000124.xml" ows_VF_x0020_Estado="string;#Aprobado"
+           ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000124.xml" />
+  </rs:data>
+</xml>
+"""
+
+
+class NintexHelpersTest(unittest.TestCase):
+    def test_normalizar(self):
+        self.assertEqual(normalizar("  EN Próceso  "), "en proceso")
+
+    def test_parsear_items(self):
+        rows, columns = parsear_items(SAMPLE_XML, SAMPLE_QUERY)
+        self.assertEqual(columns, ["Nombre", "VF Estado"])
+        self.assertEqual(rows[0]["Nombre"], "000123.xml")
+        self.assertEqual(rows[0]["VF Estado"], "En proceso")
+        self.assertTrue(rows[0]["__url__"].endswith("/000123.xml"))
+
+    def test_obtener_pendientes_filtra_estado(self):
+        class FakeDriver:
+            @staticmethod
+            def execute_async_script(*_args):
+                return {"status": 200, "text": SAMPLE_XML}
+
+        items = obtener_pendientes(FakeDriver(), SAMPLE_QUERY, logging.getLogger("test"))
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].nombre, "000123.xml")
+
+    def test_seleccionar_adjunto_prioriza_control(self):
+        selected = seleccionar_adjunto(
+            [
+                {"href": "http://server/otro.xlsx", "text": "otro.xlsx", "near": False},
+                {"href": "http://server/base.xlsx", "text": "base.xlsx", "near": True},
+            ]
+        )
+        self.assertEqual(selected["text"], "base.xlsx")
+
+    def test_canonical_url_ignora_fragmento(self):
+        self.assertEqual(
+            canonical_url("HTTP://SERVER/ruta/#seccion"),
+            "http://server/ruta",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

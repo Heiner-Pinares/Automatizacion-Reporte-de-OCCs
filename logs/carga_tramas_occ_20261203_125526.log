@@ -1,0 +1,38 @@
+
+[2026-12-03 12:55:26]: | INICIO DE PROCESO
+
+[2026-12-03 12:55:26]: | Probando conexión al servidor destino...
+
+[2026-12-03 12:55:26]: | Detectando caso del archivo...
+
+[2026-12-03 12:55:27]: | Archivo leído: BASE DE AJUSTE OCC - 27.11 - 29.11.xlsx
+
+[2026-12-03 12:55:27]: | Cantidad de columnas detectadas: 17
+
+[2026-12-03 12:55:27]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CICLO', 'CUSTOMER ID', 'ESTADO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN']
+
+[2026-12-03 12:55:27]: | Caso detectado por cantidad de columnas: CASO_1
+
+[2026-12-03 12:55:27]: | Caso detectado finalmente: CASO_1
+
+[2026-12-03 12:55:27]: | Preparando información para CASO_1...
+
+[2026-12-03 12:55:27]: | ERROR:
+
+Existen registros con CICLO inválido o vacío:
+               FEC INICIO   TELEFONO        RESULTADO  ... FECHA_CREACION_CASO_EXCEL   DERIVACION FEC_INICIO_TRAMA
+0     2026-11-27 00:00:00  913579460  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-27
+1     2026-11-27 00:00:00  902266633  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-27
+2     2026-11-27 00:00:00  927900965  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-27
+3     2026-11-27 00:00:00  987357059  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-27
+4     2026-11-27 00:00:00  977630466  Evento Temporal  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-27
+...                   ...        ...              ...  ...                       ...          ...              ...
+4464  2026-11-29 00:00:00  968763902  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-29
+4465  2026-11-29 00:00:00  963167340  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-29
+4466  2026-11-29 00:00:00  998891228  Falla Operativa  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-29
+4467  2026-11-29 00:00:00  987685107  Evento Temporal  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-29
+4468  2026-11-29 00:00:00  997117610  Evento Temporal  ...       2026-11-30 00:00:00  FACTURACIÓN       2026-11-29
+
+[4469 rows x 18 columns]
+
+[2026-12-03 12:55:27]: | FIN DE PROCESO

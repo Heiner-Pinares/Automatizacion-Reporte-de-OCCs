@@ -1,0 +1,27 @@
+
+[2026-08-20 08:29:27]: | INICIO DE PROCESO
+
+[2026-08-20 08:29:27]: | Probando conexión al servidor destino...
+
+[2026-08-20 08:29:27]: | Detectando caso del archivo...
+
+[2026-08-20 08:29:29]: | Archivo leído: 20260819 - Carga OCC - Reclamos (30).xlsx
+
+[2026-08-20 08:29:29]: | Cantidad de columnas detectadas: 19
+
+[2026-08-20 08:29:29]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CUSTOMER ID', 'ESTADO', 'CICLO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN', 'VALID_FROM', 'CONTADOR']
+
+[2026-08-20 08:29:29]: | Caso detectado por nombre de columnas: CASO_2
+
+[2026-08-20 08:29:29]: | Caso detectado finalmente: CASO_2
+
+[2026-08-20 08:29:29]: | Preparando información para CASO_2...
+
+[2026-08-20 08:29:29]: | Subiendo registros a base de datos...
+
+[2026-08-20 08:29:29]: | ERROR:
+
+Error inserting DataFrame to database: ORA-12560: Database communication protocol error.
+Help: https://docs.oracle.com/error-help/db/ora-12560/
+
+[2026-08-20 08:29:29]: | FIN DE PROCESO

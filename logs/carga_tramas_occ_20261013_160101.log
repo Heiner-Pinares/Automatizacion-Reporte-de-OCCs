@@ -1,0 +1,28 @@
+
+[2026-10-13 16:01:01]: | INICIO DE PROCESO
+
+[2026-10-13 16:01:01]: | Probando conexión al servidor destino...
+
+[2026-10-13 16:01:01]: | Detectando caso del archivo...
+
+[2026-10-13 16:01:04]: | Archivo leído: BASE DE AJUSTE OCC - 30.09 - 01.10.xlsx
+
+[2026-10-13 16:01:04]: | Cantidad de columnas detectadas: 17
+
+[2026-10-13 16:01:04]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CUSTOMER ID', 'ESTADO', 'CICLO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN']
+
+[2026-10-13 16:01:04]: | Caso detectado por cantidad de columnas: CASO_1
+
+[2026-10-13 16:01:04]: | Caso detectado finalmente: CASO_1
+
+[2026-10-13 16:01:04]: | Preparando información para CASO_1...
+
+[2026-10-13 16:01:05]: | ERROR:
+
+Existen registros con CICLO inválido o vacío:
+     FEC INICIO   TELEFONO        RESULTADO DEPARTAMENTO  ... IMPORTE FECHA_CREACION_CASO_EXCEL DERIVACION FEC_INICIO_TRAMA
+1884        NaN  926936596  Falla Operativa         LIMA  ...     NaN                       NaN        NaN              NaT
+
+[1 rows x 18 columns]
+
+[2026-10-13 16:01:05]: | FIN DE PROCESO

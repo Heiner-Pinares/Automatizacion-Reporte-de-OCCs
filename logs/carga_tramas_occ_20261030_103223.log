@@ -1,0 +1,38 @@
+
+[2026-10-30 10:32:23]: | INICIO DE PROCESO
+
+[2026-10-30 10:32:23]: | Probando conexión al servidor destino...
+
+[2026-10-30 10:32:24]: | Detectando caso del archivo...
+
+[2026-10-30 10:32:26]: | Archivo leído: BASE DE AJUSTE OCC - 21.10 - 22.10.xlsx
+
+[2026-10-30 10:32:26]: | Cantidad de columnas detectadas: 17
+
+[2026-10-30 10:32:26]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CICLO', 'CUSTOMER ID', 'ESTADO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'DERIVACIÓN', 'FECHA DERIVACIÓN AJUSTE']
+
+[2026-10-30 10:32:26]: | Caso detectado por cantidad de columnas: CASO_1
+
+[2026-10-30 10:32:26]: | Caso detectado finalmente: CASO_1
+
+[2026-10-30 10:32:26]: | Preparando información para CASO_1...
+
+[2026-10-30 10:32:27]: | ERROR:
+
+Existen registros con CICLO inválido o vacío:
+               FEC INICIO   TELEFONO        RESULTADO  ... FECHA_CREACION_CASO_EXCEL           DERIVACION FEC_INICIO_TRAMA
+0     2026-10-21 00:00:00  982593336  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-21
+1     2026-10-21 00:00:00  934727614  Evento Temporal  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-21
+2     2026-10-21 00:00:00  945083377  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-21
+3     2026-10-21 00:00:00  991386158  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-21
+4     2026-10-21 00:00:00  994330701  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-21
+...                   ...        ...              ...  ...                       ...                  ...              ...
+1877  2026-10-22 00:00:00  992777281  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-22
+1878  2026-10-22 00:00:00  982652910  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-22
+1879  2026-10-22 00:00:00  923282777  Evento Temporal  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-22
+1880  2026-10-22 00:00:00  935337923  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-22
+1881  2026-10-22 00:00:00  980293465  Falla Operativa  ...               FACTURACIÓN  2026-10-23 00:00:00       2026-10-22
+
+[1882 rows x 18 columns]
+
+[2026-10-30 10:32:27]: | FIN DE PROCESO

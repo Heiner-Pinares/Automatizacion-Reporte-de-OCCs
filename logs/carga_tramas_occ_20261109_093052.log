@@ -1,0 +1,30 @@
+
+[2026-11-09 09:30:52]: | INICIO DE PROCESO
+
+[2026-11-09 09:30:52]: | Probando conexión al servidor destino...
+
+[2026-11-09 09:30:52]: | Detectando caso del archivo...
+
+[2026-11-09 09:30:54]: | Archivo leído: 20260311 - Carga OCC - Reclamos (20).xlsx
+
+[2026-11-09 09:30:54]: | Cantidad de columnas detectadas: 19
+
+[2026-11-09 09:30:54]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CUSTOMER ID', 'ESTADO', 'CICLO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN', 'VALID_FROM', 'CONTADOR']
+
+[2026-11-09 09:30:54]: | Caso detectado por nombre de columnas: CASO_2
+
+[2026-11-09 09:30:54]: | Caso detectado finalmente: CASO_2
+
+[2026-11-09 09:30:54]: | Preparando información para CASO_2...
+
+[2026-11-09 09:30:55]: | Subiendo registros a base de datos...
+
+[2026-11-09 09:30:55]: | Consultando información para tramas...
+
+[2026-11-09 09:30:55]: | Armando trama final para CASO_2...
+
+[2026-11-09 09:30:55]: | Exportando resultados...
+
+[2026-11-09 09:30:55]: | Archivo generado y subido correctamente: /bscs_work/WORK/bee/jobInput/nkamx_occ_load/TEST_TRAMAS_OCC_RECLAMOS_20261109_093055.txt
+
+[2026-11-09 09:30:56]: | FIN DE PROCESO

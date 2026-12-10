@@ -1,0 +1,30 @@
+
+[2026-12-07 14:51:25]: | INICIO DE PROCESO
+
+[2026-12-07 14:51:25]: | Probando conexión al servidor destino...
+
+[2026-12-07 14:51:25]: | Detectando caso del archivo...
+
+[2026-12-07 14:51:26]: | Archivo leído: BASE DE AJUSTE OCC - 02.12 - 03.12.xlsx
+
+[2026-12-07 14:51:26]: | Cantidad de columnas detectadas: 17
+
+[2026-12-07 14:51:26]: | Columnas detectadas: ['Fec Inicio', 'Telefono', 'Resultado', 'Departamento', 'Provincia', 'Distrito', 'Usuario', 'Caso ID', 'TIPO DE LÍNEA', 'CUSTOMER ID', 'ESTADO', 'CICLO', 'PLAN', 'CARGO_FIJO', 'IMPORTE AJUSTE CON IGV', 'FECHA DERIVACIÓN AJUSTE', 'DERIVACIÓN']
+
+[2026-12-07 14:51:26]: | Caso detectado por cantidad de columnas: CASO_1
+
+[2026-12-07 14:51:26]: | Caso detectado finalmente: CASO_1
+
+[2026-12-07 14:51:26]: | Preparando información para CASO_1...
+
+[2026-12-07 14:51:26]: | Subiendo registros a base de datos...
+
+[2026-12-07 14:51:26]: | Consultando información para tramas...
+
+[2026-12-07 14:51:27]: | Armando trama final para CASO_1...
+
+[2026-12-07 14:51:27]: | Exportando resultados...
+
+[2026-12-07 14:51:27]: | Archivo generado y subido correctamente: /bscs_work/WORK/bee/jobInput/nkamx_occ_load/TRAMAS_OCC_MASIVO_20261207_145126.txt
+
+[2026-12-07 14:51:27]: | FIN DE PROCESO

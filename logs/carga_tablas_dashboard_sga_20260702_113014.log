@@ -1,0 +1,19 @@
+
+[2026-07-02 11:30:14]: | INICIO DE PROCESO
+
+[2026-07-02 11:30:14]: | Probando conexión al servidor "10.96.128.229"...
+
+[2026-07-02 11:30:14]: | Leyendo archivo...
+
+[2026-07-02 11:30:16]: | Calculando FECHA_CREACION_CASO desde la columna CICLO...
+
+[2026-07-02 11:30:16]: | Transformando columnas...
+
+[2026-07-02 11:30:16]: | Subiendo registros a base de datos...
+
+[2026-07-02 11:30:17]: | ERROR:
+
+Error inserting DataFrame to database: ORA-00917: missing comma
+Help: https://docs.oracle.com/error-help/db/ora-00917/
+
+[2026-07-02 11:30:17]: | FIN DE PROCESO
