@@ -911,6 +911,7 @@ def _texto_control(driver, element) -> str:
 
 
 def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
+    from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By
 
     tokens = [
@@ -957,8 +958,23 @@ def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
                 f"No se pudo identificar el radio APROBAR. Radios visibles: {descriptions}"
             )
 
+    selected_info = driver.execute_script(
+        "return {id: arguments[0].id || '', name: arguments[0].name || '', "
+        "value: arguments[0].value || '', html: (arguments[0].outerHTML || '').slice(0, 1000)};",
+        selected,
+    )
+    logger.info("Control APROBAR seleccionado: %s", selected_info)
     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", selected)
-    driver.execute_script("arguments[0].click();", selected)
+    try:
+        ActionChains(driver).move_to_element(selected).pause(0.3).click().perform()
+    except Exception as exc:
+        logger.warning("Falló el clic físico en APROBAR (%s); se usará clic nativo.", exc)
+        selected.click()
+    driver.execute_script(
+        "arguments[0].dispatchEvent(new Event('input', {bubbles:true}));"
+        "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));",
+        selected,
+    )
     if not selected.is_selected():
         raise RuntimeError("El radio APROBAR no quedó seleccionado.")
     logger.info("Opción APROBAR/APROBADO seleccionada.")
@@ -966,6 +982,7 @@ def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
 
 def enviar_formulario(driver, logger: logging.Logger, despues_de=None) -> None:
     from selenium.common.exceptions import NoAlertPresentException
+    from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By
 
     tokens = {
@@ -1000,9 +1017,22 @@ def enviar_formulario(driver, logger: logging.Logger, despues_de=None) -> None:
         raise RuntimeError(f"Se esperó un botón ENVIAR y se encontraron {len(controls)}.")
 
     button = controls[0]
+    button_info = driver.execute_script(
+        "return {id: arguments[0].id || '', name: arguments[0].name || '', "
+        "value: arguments[0].value || '', html: (arguments[0].outerHTML || '').slice(0, 1000)};",
+        button,
+    )
+    logger.info("Control ENVIAR seleccionado: %s", button_info)
     old_url = driver.current_url
     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", button)
-    driver.execute_script("arguments[0].click();", button)
+    try:
+        ActionChains(driver).move_to_element(button).pause(0.3).click().perform()
+    except Exception as exc:
+        logger.warning("Falló el clic físico en ENVIAR (%s); se usará clic nativo.", exc)
+        try:
+            button.click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", button)
     logger.info("Botón ENVIAR presionado.")
 
     deadline = time.time() + env_int("NINTEX_SUBMIT_TIMEOUT", 60)
