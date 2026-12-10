@@ -756,8 +756,21 @@ def ejecutar_automatizacion(excel_path: Path, logger: logging.Logger) -> None:
 
     env = os.environ.copy()
     env["ARCHIVO_EXCEL"] = str(excel_path.resolve())
+    numeric_threads = os.getenv("OCC_NUMERIC_THREADS", "1").strip() or "1"
+    for variable in (
+        "OPENBLAS_NUM_THREADS",
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+    ):
+        env[variable] = numeric_threads
     timeout = env_int("OCC_PROCESS_TIMEOUT", 7200)
-    logger.info("Ejecutando automatización OCC para: %s", excel_path.name)
+    logger.info(
+        "Ejecutando automatización OCC para: %s (hilos numéricos: %s)",
+        excel_path.name,
+        numeric_threads,
+    )
     process = subprocess.run(
         [sys.executable, "-u", str(script)],
         cwd=str(PROJECT_DIR),
