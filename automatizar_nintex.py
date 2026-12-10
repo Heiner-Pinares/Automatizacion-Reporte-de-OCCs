@@ -199,7 +199,9 @@ def crear_driver(download_dir: Path, logger: logging.Logger):
     options.add_argument("--disable-features=InsecureDownloadWarnings")
     options.add_argument("--auth-server-allowlist=wfportalnintex")
     options.add_argument("--auth-negotiate-delegate-allowlist=wfportalnintex")
-    options.page_load_strategy = "eager"
+    # SharePoint clásico puede dejar recursos pendientes indefinidamente.
+    # La navegación no debe bloquear al WebDriver; esperar_pagina valida el DOM.
+    options.page_load_strategy = "none"
     if env_bool("NINTEX_HEADLESS", False):
         options.add_argument("--headless=new")
         options.add_argument("--window-size=1920,1080")
