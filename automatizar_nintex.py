@@ -435,7 +435,13 @@ def fetch_con_sesion(driver, url: str) -> str:
         """
         const url = arguments[0];
         const done = arguments[arguments.length - 1];
-        fetch(url, {credentials: 'include'})
+        const requestUrl = new URL(url, window.location.href);
+        requestUrl.searchParams.set('_nintex_ts', Date.now().toString());
+        fetch(requestUrl.toString(), {
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}
+        })
           .then(async response => done({status: response.status, text: await response.text()}))
           .catch(error => done({status: 0, text: String(error)}));
         """,
