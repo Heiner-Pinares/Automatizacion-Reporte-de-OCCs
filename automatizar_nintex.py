@@ -700,11 +700,14 @@ def descargar_adjunto(
         driver.execute_script("arguments[0].scrollIntoView({block:'center'});", control)
         time.sleep(0.5)
         try:
-            ActionChains(driver).move_to_element(control).pause(0.5).click().perform()
-            logger.info("Clic físico realizado sobre el adjunto.")
+            ActionChains(driver).move_to_element(control).pause(0.5).double_click().perform()
+            logger.info("Doble clic físico realizado sobre el adjunto.")
         except Exception as exc:
-            logger.warning("Falló el clic físico (%s); se intentará clic nativo del elemento.", exc)
-            control.click()
+            logger.warning(
+                "Falló el doble clic físico (%s); se intentarán dos clics consecutivos.",
+                exc,
+            )
+            ActionChains(driver).move_to_element(control).click().pause(0.2).click().perform()
 
     downloaded = esperar_descarga(
         item_dir,
