@@ -99,3 +99,13 @@ Ejecutar_Reporte_OCCs.bat --cerrar-item C19264-2026-12-07T14_27_11.xml
 
 Los Excel descargados se conservan en `entradas_nintex` para trazabilidad.
 
+
+Para atender únicamente un caso específico (flujo completo, o reanudar desde la
+etapa guardada si ya pasó por Oracle/SFTP):
+
+```bat
+Ejecutar_Reporte_OCCs.bat --item C19264-2026-07-13T14_35_31.xml
+```
+
+Se puede combinar con `--solo-listar` para comprobar primero que el caso está en
+la cola, o con `--sin-aprobar` para procesarlo sin tocar el formulario.

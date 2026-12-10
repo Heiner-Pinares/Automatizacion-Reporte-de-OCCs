@@ -106,6 +106,22 @@ def nombre_seguro(value: str, fallback: str = "item") -> str:
     return value[:120] or fallback
 
 
+def coincide_item(item: "NintexItem", identificador: str) -> bool:
+    """Compara un caso por nombre (con o sin .xml) o por URL completa."""
+    buscado = normalizar(identificador)
+    if not buscado:
+        return False
+    nombre = normalizar(item.nombre)
+    opciones = {
+        nombre,
+        normalizar(item.url),
+        nombre[:-4] if nombre.endswith(".xml") else nombre,
+    }
+    if buscado in opciones:
+        return True
+    return normalizar(canonical_url(item.url)) == normalizar(canonical_url(identificador))
+
+
 def canonical_url(url: str) -> str:
     parts = urlsplit(url)
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, ""))
@@ -903,7 +919,23 @@ def _texto_control(driver, element) -> str:
         const label = id ? Array.from(document.querySelectorAll('label'))
             .find(candidate => candidate.htmlFor === id) : null;
         const parent = e.closest('td, div, span, li');
-        return [e.value, e.name, e.id, label && label.innerText, parent && parent.innerText]
+        // Texto inmediatamente posterior al radio (InfoPath suele dibujar la
+        // etiqueta como texto o span hermano, sin <label for>). Se detiene en
+        // el siguiente input para no mezclar la etiqueta de otra opción.
+        const siguiente = [];
+        let start = e;
+        if (e.parentElement && e.parentElement.children.length === 1) start = e.parentElement;
+        let node = start.nextSibling;
+        let steps = 0;
+        while (node && steps < 6) {
+            if (node.nodeType === 1 && (node.matches('input') || node.querySelector('input'))) break;
+            const text = (node.textContent || '').trim();
+            if (text) siguiente.push(text);
+            node = node.nextSibling;
+            steps += 1;
+        }
+        return [e.value, e.name, e.id, label && label.innerText, siguiente.join(' '),
+                parent && parent.innerText]
             .filter(Boolean).join(' ');
         """,
         element,
@@ -953,6 +985,7 @@ def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
             logger.warning(
                 "No se encontró la etiqueta APROBAR; se usa el primer radio de Respuesta como compatibilidad."
             )
+            logger.warning("Radios visibles encontrados (para diagnóstico): %s", descriptions)
         else:
             raise RuntimeError(
                 f"No se pudo identificar el radio APROBAR. Radios visibles: {descriptions}"
@@ -1289,10 +1322,24 @@ def ejecutar(args: argparse.Namespace) -> int:
                     for item in candidates
                     if canonical_url(item.url) not in attempted_this_run
                 ]
+                if args.item:
+                    candidates = [item for item in candidates if coincide_item(item, args.item)]
+                    if not candidates and not attempted_this_run:
+                        raise RuntimeError(
+                            f"El caso {args.item!r} no está en la cola a atender "
+                            "(VF Estado/CS Servicio configurados) ni como cierre recuperable. "
+                            "Revisa el nombre con --solo-listar."
+                        )
                 if not candidates:
                     break
 
                 if args.solo_listar:
+                    if args.item:
+                        logger.info("Filtro --item activo: %s", args.item)
+                        pending = [item for item in pending if coincide_item(item, args.item)]
+                        closing_recovery = [
+                            item for item in closing_recovery if coincide_item(item, args.item)
+                        ]
                     for item in pending:
                         logger.info(
                             "PENDIENTE | %s | Estado: %s | Servicio: %s | %s",
@@ -1449,6 +1496,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="Máximo de casos a atender; 0 procesa toda la cola.",
+    )
+    parser.add_argument(
+        "--item",
+        default="",
+        metavar="NOMBRE_O_URL",
+        help=(
+            "Atiende únicamente este caso (nombre .xml, con o sin extensión, o su URL). "
+            "Hace el flujo completo o reanuda desde la etapa guardada."
+        ),
     )
     parser.add_argument(
         "--cerrar-item",

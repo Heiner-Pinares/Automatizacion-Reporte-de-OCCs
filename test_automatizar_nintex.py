@@ -2,7 +2,9 @@ import logging
 import unittest
 
 from automatizar_nintex import (
+    NintexItem,
     canonical_url,
+    coincide_item,
     normalizar,
     obtener_pendientes,
     parsear_items,
@@ -98,6 +100,20 @@ class NintexHelpersTest(unittest.TestCase):
             "http://server/ruta",
         )
 
+
+
+class CoincideItemTest(unittest.TestCase):
+    def test_coincide_por_nombre_url_y_sin_extension(self):
+        url = (
+            "http://wfportalnintex/dir/operacionescomerciales/ServiciosFacturacion/"
+            "ServiciosFacturacion/C19264-2026-07-13T14_35_31.xml"
+        )
+        item = NintexItem("C19264-2026-07-13T14_35_31.xml", url, "Enviado", "Falla en el servicio")
+        self.assertTrue(coincide_item(item, "C19264-2026-07-13T14_35_31.xml"))
+        self.assertTrue(coincide_item(item, "C19264-2026-07-13T14_35_31"))
+        self.assertTrue(coincide_item(item, url))
+        self.assertFalse(coincide_item(item, "C19264-2026-10-22T18_01_17.xml"))
+        self.assertFalse(coincide_item(item, ""))
 
 if __name__ == "__main__":
     unittest.main()
