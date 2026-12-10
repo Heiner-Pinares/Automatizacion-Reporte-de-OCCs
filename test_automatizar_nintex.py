@@ -27,7 +27,7 @@ SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
     </s:ElementType>
   </s:Schema>
   <rs:data ItemCount="2">
-    <z:row ows_FileLeafRef="123;#000123.xml" ows_VF_x0020_Estado="string;#En proceso"
+    <z:row ows_FileLeafRef="123;#000123.xml" ows_VF_x0020_Estado="string;#En curso"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000123.xml" />
     <z:row ows_FileLeafRef="124;#000124.xml" ows_VF_x0020_Estado="string;#Aprobado"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000124.xml" />
@@ -38,13 +38,13 @@ SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
 
 class NintexHelpersTest(unittest.TestCase):
     def test_normalizar(self):
-        self.assertEqual(normalizar("  EN Próceso  "), "en proceso")
+        self.assertEqual(normalizar("  EN Cúrso  "), "en curso")
 
     def test_parsear_items(self):
         rows, columns = parsear_items(SAMPLE_XML, SAMPLE_QUERY)
         self.assertEqual(columns, ["Nombre", "VF Estado"])
         self.assertEqual(rows[0]["Nombre"], "000123.xml")
-        self.assertEqual(rows[0]["VF Estado"], "En proceso")
+        self.assertEqual(rows[0]["VF Estado"], "En curso")
         self.assertTrue(rows[0]["__url__"].endswith("/000123.xml"))
 
     def test_obtener_pendientes_filtra_estado(self):

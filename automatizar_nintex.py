@@ -1,7 +1,7 @@
 """Orquestador diario para atender solicitudes de Reporte de OCCs en Nintex.
 
 Flujo:
-1. Consulta la vista de SharePoint y filtra los registros "En proceso".
+1. Consulta la vista de SharePoint y filtra los registros "En curso".
 2. Abre cada formulario y descarga el Excel de "Adjuntar plantilla".
 3. Ejecuta ``Atencion OCCs Postventa.py`` con la ruta descargada.
 4. Solo si el proceso termina con código 0, marca APROBAR/APROBADO y envía.
@@ -516,7 +516,7 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
     nombre_col = _find_column(columns, ["Nombre", "Name"], "nombre")
     estados_objetivo = {
         normalizar(value)
-        for value in os.getenv("NINTEX_PENDING_STATES", "En proceso").split(",")
+        for value in os.getenv("NINTEX_PENDING_STATES", "En curso").split(",")
         if value.strip()
     }
 
@@ -529,14 +529,14 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         nombre = row.get(nombre_col, "")
         url = row.get("__url__", "")
         if not nombre or not url:
-            logger.warning("Registro en proceso sin Nombre o URL; se omite: %s", row)
+            logger.warning("Registro en curso sin Nombre o URL; se omite: %s", row)
             continue
         key = canonical_url(url)
         if key not in seen:
             seen.add(key)
             items.append(NintexItem(nombre=nombre, url=url, estado=estado))
     logger.info(
-        "Vista consultada: %d registros totales, %d en proceso (columna: %s).",
+        "Vista consultada: %d registros totales, %d en curso (columna: %s).",
         len(rows),
         len(items),
         estado_col,
@@ -791,9 +791,9 @@ def confirmar_fuera_de_cola(
         time.sleep(wait_seconds)
         pending = obtener_pendientes(driver, query_url, logger)
         if all(canonical_url(candidate.url) != target for candidate in pending):
-            logger.info("Aprobación confirmada: el caso ya no figura En proceso.")
+            logger.info("Aprobación confirmada: el caso ya no figura En curso.")
             return True
-        logger.warning("El caso aún figura En proceso (verificación %d/%d).", attempt, attempts)
+        logger.warning("El caso aún figura En curso (verificación %d/%d).", attempt, attempts)
     return False
 
 
@@ -807,7 +807,7 @@ def limpiar_estado_resuelto(state: dict, pending: list[NintexItem], logger: logg
     pending_keys = {canonical_url(item.url) for item in pending}
     resolved = [key for key in state if key not in pending_keys]
     for key in resolved:
-        logger.info("Eliminando estado local de un caso que ya no está En proceso: %s", key)
+        logger.info("Eliminando estado local de un caso que ya no está En curso: %s", key)
         state.pop(key, None)
     if resolved:
         guardar_estado(state)
