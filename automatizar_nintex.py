@@ -24,6 +24,7 @@ import sys
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -519,6 +520,16 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         for value in os.getenv("NINTEX_PENDING_STATES", "En curso").split(",")
         if value.strip()
     }
+    conteo_estados = Counter(
+        (row.get(estado_col, "") or "<vacío>").strip()
+        for row in rows
+    )
+    logger.info("Estados objetivo configurados: %s", sorted(estados_objetivo))
+    logger.info(
+        "Valores reales encontrados en %s: %s",
+        estado_col,
+        dict(conteo_estados.most_common()),
+    )
 
     items: list[NintexItem] = []
     seen: set[str] = set()
@@ -546,7 +557,7 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
 
 def buscar_adjuntos_excel(driver) -> list[dict[str, object]]:
     return driver.execute_script(
-        """
+        r"""
         const norm = value => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
             .replace(/\s+/g, ' ').trim().toLowerCase();
         const isExcel = value => /\.(xlsx|xlsm|xlsb|xls)(?:$|[?#])/i.test(value || '');
