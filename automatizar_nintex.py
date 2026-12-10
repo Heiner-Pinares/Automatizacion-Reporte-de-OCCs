@@ -631,7 +631,8 @@ def buscar_control_excel_visual(driver) -> dict[str, object] | None:
         return {
             element: clickable,
             text: best.text,
-            candidates: scored.map(item => item.text)
+            candidates: scored.map(item => item.text),
+            html: (clickable.outerHTML || '').slice(0, 2000)
         };
         """
     )
@@ -661,6 +662,7 @@ def descargar_adjunto(
     item_dir: Path,
     logger: logging.Logger,
 ) -> Path:
+    from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By
 
     item_dir.mkdir(parents=True, exist_ok=True)
@@ -694,8 +696,15 @@ def descargar_adjunto(
             )
         control = visual["element"]
         logger.info("Adjunto visual seleccionado: %s", visual.get("text"))
+        logger.info("Elemento Nintex seleccionado: %s", visual.get("html"))
         driver.execute_script("arguments[0].scrollIntoView({block:'center'});", control)
-        driver.execute_script("arguments[0].click();", control)
+        time.sleep(0.5)
+        try:
+            ActionChains(driver).move_to_element(control).pause(0.5).click().perform()
+            logger.info("Clic físico realizado sobre el adjunto.")
+        except Exception as exc:
+            logger.warning("Falló el clic físico (%s); se intentará clic nativo del elemento.", exc)
+            control.click()
 
     downloaded = esperar_descarga(
         item_dir,
