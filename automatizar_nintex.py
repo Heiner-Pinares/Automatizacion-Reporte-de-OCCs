@@ -55,6 +55,7 @@ class NintexItem:
     nombre: str
     url: str
     estado: str
+    servicio: str
 
 
 def cargar_env_local(path: Path = PROJECT_DIR / ".env.nintex") -> None:
@@ -532,15 +533,30 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         ["VF Estado", "WF Estado", "Estado", "Estado del flujo", "Workflow Status"],
         "estado",
     )
+    servicio_col = _find_column(
+        columns,
+        ["CS Servicio", "Tipo de servicio", "Servicio"],
+        "servicio",
+    )
     nombre_col = _find_column(columns, ["Nombre", "Name"], "nombre")
     estados_objetivo = {
         normalizar(value)
         for value in os.getenv("NINTEX_PENDING_STATES", "Enviado").split(",")
         if value.strip()
     }
+    servicios_objetivo = {
+        normalizar(value)
+        for value in os.getenv("NINTEX_SERVICE_VALUES", "Falla en el servicio").split(",")
+        if value.strip()
+    }
     conteo_estados = Counter(
         (row.get(estado_col, "") or "<vacío>").strip()
         for row in rows
+    )
+    conteo_servicios = Counter(
+        (row.get(servicio_col, "") or "<vacío>").strip()
+        for row in rows
+        if normalizar(row.get(estado_col, "")) in estados_objetivo
     )
     logger.info("Estados objetivo configurados: %s", sorted(estados_objetivo))
     logger.info(
@@ -548,12 +564,21 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         estado_col,
         dict(conteo_estados.most_common()),
     )
+    logger.info("Servicios objetivo configurados: %s", sorted(servicios_objetivo))
+    logger.info(
+        "Valores reales encontrados en %s para los estados objetivo: %s",
+        servicio_col,
+        dict(conteo_servicios.most_common()),
+    )
 
     items: list[NintexItem] = []
     seen: set[str] = set()
     for row in rows:
         estado = row.get(estado_col, "")
         if normalizar(estado) not in estados_objetivo:
+            continue
+        servicio = row.get(servicio_col, "")
+        if normalizar(servicio) not in servicios_objetivo:
             continue
         nombre = row.get(nombre_col, "")
         url = row.get("__url__", "")
@@ -563,12 +588,21 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         key = canonical_url(url)
         if key not in seen:
             seen.add(key)
-            items.append(NintexItem(nombre=nombre, url=url, estado=estado))
+            items.append(
+                NintexItem(
+                    nombre=nombre,
+                    url=url,
+                    estado=estado,
+                    servicio=servicio,
+                )
+            )
     logger.info(
-        "Vista consultada: %d registros totales, %d pendientes (columna: %s).",
+        "Vista consultada: %d registros totales, %d pendientes "
+        "(estado: %s; servicio: %s).",
         len(rows),
         len(items),
         estado_col,
+        servicio_col,
     )
     return items
 
@@ -700,7 +734,11 @@ def descargar_adjunto(
         logger.info("Adjunto seleccionado mediante enlace: %s", candidate.get("text") or href)
         clicked = False
         for anchor in driver.find_elements(By.CSS_SELECTOR, "a[href]"):
-            if canonical_url(anchor.get_attribute("href") or "") == canonical_url(href):
+            anchor_href = driver.execute_script(
+                "return arguments[0].href || arguments[0].getAttribute('href') || '';",
+                anchor,
+            )
+            if canonical_url(anchor_href or "") == canonical_url(href):
                 driver.execute_script("arguments[0].scrollIntoView({block:'center'});", anchor)
                 driver.execute_script("arguments[0].click();", anchor)
                 clicked = True
@@ -840,7 +878,12 @@ def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
         response_radios = [
             radio
             for radio in radios
-            if "respuesta" in normalizar(radio.get_attribute("name") or "")
+            if "respuesta" in normalizar(
+                driver.execute_script(
+                    "return arguments[0].name || arguments[0].getAttribute('name') || '';",
+                    radio,
+                )
+            )
         ]
         if len(response_radios) >= 2:
             selected = response_radios[0]
@@ -872,7 +915,10 @@ def enviar_formulario(driver, logger: logging.Logger) -> None:
     for element in driver.find_elements(By.CSS_SELECTOR, "input[type='button'], input[type='submit'], button"):
         if not element.is_displayed() or not element.is_enabled():
             continue
-        text = element.get_attribute("value") or element.text or ""
+        text = driver.execute_script(
+            "return arguments[0].value || arguments[0].innerText || '';",
+            element,
+        )
         if normalizar(text) in tokens:
             controls.append(element)
     if len(controls) != 1:
@@ -979,7 +1025,13 @@ def ejecutar(args: argparse.Namespace) -> int:
 
                 if args.solo_listar:
                     for item in candidates:
-                        logger.info("PENDIENTE | %s | %s", item.nombre, item.url)
+                        logger.info(
+                            "PENDIENTE | %s | Estado: %s | Servicio: %s | %s",
+                            item.nombre,
+                            item.estado,
+                            item.servicio,
+                            item.url,
+                        )
                     return 0
 
                 if args.max_items and len(attempted_this_run) >= args.max_items:
@@ -990,7 +1042,12 @@ def ejecutar(args: argparse.Namespace) -> int:
                 key = canonical_url(item.url)
                 attempted_this_run.add(key)
                 logger.info("=" * 72)
-                logger.info("ATENDIENDO | %s | Estado: %s", item.nombre, item.estado)
+                logger.info(
+                    "ATENDIENDO | %s | Estado: %s | Servicio: %s",
+                    item.nombre,
+                    item.estado,
+                    item.servicio,
+                )
                 try:
                     previous = state.get(key, {})
                     if previous.get("automation_success"):

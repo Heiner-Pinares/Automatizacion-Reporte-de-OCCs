@@ -24,13 +24,19 @@ SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
     <s:ElementType name="row">
       <s:AttributeType name="ows_FileLeafRef" rs:name="Nombre" />
       <s:AttributeType name="ows_VF_x0020_Estado" rs:name="VF Estado" />
+      <s:AttributeType name="ows_CS_x0020_Servicio" rs:name="CS Servicio" />
     </s:ElementType>
   </s:Schema>
-  <rs:data ItemCount="2">
+  <rs:data ItemCount="3">
     <z:row ows_FileLeafRef="123;#000123.xml" ows_VF_x0020_Estado="string;#Enviado"
+           ows_CS_x0020_Servicio="string;#Falla en el servicio"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000123.xml" />
     <z:row ows_FileLeafRef="124;#000124.xml" ows_VF_x0020_Estado="string;#Aprobado"
+           ows_CS_x0020_Servicio="string;#Falla en el servicio"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000124.xml" />
+    <z:row ows_FileLeafRef="125;#000125.xml" ows_VF_x0020_Estado="string;#Enviado"
+           ows_CS_x0020_Servicio="string;#Otro servicio"
+           ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000125.xml" />
   </rs:data>
 </xml>
 """
@@ -42,9 +48,10 @@ class NintexHelpersTest(unittest.TestCase):
 
     def test_parsear_items(self):
         rows, columns = parsear_items(SAMPLE_XML, SAMPLE_QUERY)
-        self.assertEqual(columns, ["Nombre", "VF Estado"])
+        self.assertEqual(columns, ["Nombre", "VF Estado", "CS Servicio"])
         self.assertEqual(rows[0]["Nombre"], "000123.xml")
         self.assertEqual(rows[0]["VF Estado"], "Enviado")
+        self.assertEqual(rows[0]["CS Servicio"], "Falla en el servicio")
         self.assertTrue(rows[0]["__url__"].endswith("/000123.xml"))
 
     def test_obtener_pendientes_filtra_estado(self):
@@ -56,6 +63,7 @@ class NintexHelpersTest(unittest.TestCase):
         items = obtener_pendientes(FakeDriver(), SAMPLE_QUERY, logging.getLogger("test"))
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].nombre, "000123.xml")
+        self.assertEqual(items[0].servicio, "Falla en el servicio")
 
     def test_seleccionar_adjunto_prioriza_control(self):
         selected = seleccionar_adjunto(

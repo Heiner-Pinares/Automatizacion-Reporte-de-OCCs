@@ -1,7 +1,8 @@
 # Automatización diaria de Reporte de OCCs
 
 `automatizar_nintex.py` atiende de forma secuencial los formularios que están
-**Enviado** en la biblioteca `ServiciosFacturacion`.
+**Enviado** y cuyo campo **CS Servicio** es **Falla en el servicio** en la
+biblioteca `ServiciosFacturacion`.
 
 Por cada formulario:
 
