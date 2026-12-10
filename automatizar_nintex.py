@@ -1,7 +1,7 @@
 """Orquestador diario para atender solicitudes de Reporte de OCCs en Nintex.
 
 Flujo:
-1. Consulta la vista de SharePoint y filtra los registros "En curso".
+1. Consulta la vista de SharePoint y filtra los registros "Enviado".
 2. Abre cada formulario y descarga el Excel de "Adjuntar plantilla".
 3. Ejecuta ``Atencion OCCs Postventa.py`` con la ruta descargada.
 4. Solo si el proceso termina con código 0, marca APROBAR/APROBADO y envía.
@@ -517,7 +517,7 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
     nombre_col = _find_column(columns, ["Nombre", "Name"], "nombre")
     estados_objetivo = {
         normalizar(value)
-        for value in os.getenv("NINTEX_PENDING_STATES", "En curso").split(",")
+        for value in os.getenv("NINTEX_PENDING_STATES", "Enviado").split(",")
         if value.strip()
     }
     conteo_estados = Counter(
@@ -540,14 +540,14 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         nombre = row.get(nombre_col, "")
         url = row.get("__url__", "")
         if not nombre or not url:
-            logger.warning("Registro en curso sin Nombre o URL; se omite: %s", row)
+            logger.warning("Registro pendiente sin Nombre o URL; se omite: %s", row)
             continue
         key = canonical_url(url)
         if key not in seen:
             seen.add(key)
             items.append(NintexItem(nombre=nombre, url=url, estado=estado))
     logger.info(
-        "Vista consultada: %d registros totales, %d en curso (columna: %s).",
+        "Vista consultada: %d registros totales, %d pendientes (columna: %s).",
         len(rows),
         len(items),
         estado_col,
@@ -584,6 +584,59 @@ def buscar_adjuntos_excel(driver) -> list[dict[str, object]]:
     ) or []
 
 
+def buscar_control_excel_visual(driver) -> dict[str, object] | None:
+    """Localiza controles Nintex que muestran el archivo sin un enlace href.
+
+    Se elige el nombre de Excel visualmente más cercano a la etiqueta
+    "Adjuntar plantilla", evitando la plantilla de ejemplo mostrada arriba.
+    """
+    return driver.execute_script(
+        r"""
+        const norm = value => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ').trim().toLowerCase();
+        const isExcel = value => /\.(xlsx|xlsm|xlsb|xls)(?:$|\s|[?#])/i.test(value || '');
+        const visible = element => {
+            const style = window.getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            return style.display !== 'none' && style.visibility !== 'hidden' &&
+                rect.width > 0 && rect.height > 0;
+        };
+        const elements = Array.from(document.querySelectorAll('body *')).filter(visible);
+        const labels = elements.filter(element => {
+            const text = norm(element.innerText).replace(/:$/, '');
+            return text === 'adjuntar plantilla' || text === 'ajuntar plantilla';
+        });
+        if (!labels.length) return null;
+        labels.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+        const label = labels[0];
+        const candidates = elements.filter(element => {
+            const text = (element.innerText || '').trim();
+            if (!isExcel(text)) return false;
+            return !Array.from(element.children).some(child => isExcel((child.innerText || '').trim()));
+        });
+        if (!candidates.length) {
+            return {element: null, text: '', candidates: []};
+        }
+        const labelRect = label.getBoundingClientRect();
+        const scored = candidates.map(element => {
+            const rect = element.getBoundingClientRect();
+            const vertical = Math.abs(rect.top - labelRect.top);
+            const horizontal = Math.abs(rect.left - labelRect.right);
+            return {element, score: vertical * 10 + horizontal, text: (element.innerText || '').trim()};
+        }).sort((a, b) => a.score - b.score);
+        const best = scored[0];
+        const clickable = best.element.closest(
+            'a, button, input, [onclick], [role="link"], [role="button"]'
+        ) || best.element;
+        return {
+            element: clickable,
+            text: best.text,
+            candidates: scored.map(item => item.text)
+        };
+        """
+    )
+
+
 def seleccionar_adjunto(candidates: list[dict[str, object]]) -> dict[str, object]:
     unique: dict[str, dict[str, object]] = {}
     for candidate in candidates:
@@ -616,20 +669,33 @@ def descargar_adjunto(
     esperar_pagina(driver)
     time.sleep(3)
 
-    candidate = seleccionar_adjunto(buscar_adjuntos_excel(driver))
-    href = str(candidate["href"])
-    logger.info("Adjunto seleccionado: %s", candidate.get("text") or href)
     existentes = {path for path in item_dir.iterdir() if path.is_file()}
-
-    clicked = False
-    for anchor in driver.find_elements(By.CSS_SELECTOR, "a[href]"):
-        if canonical_url(anchor.get_attribute("href") or "") == canonical_url(href):
-            driver.execute_script("arguments[0].scrollIntoView({block:'center'});", anchor)
-            driver.execute_script("arguments[0].click();", anchor)
-            clicked = True
-            break
-    if not clicked:
-        driver.execute_script("window.location.href = arguments[0];", href)
+    anchor_candidates = buscar_adjuntos_excel(driver)
+    if anchor_candidates:
+        candidate = seleccionar_adjunto(anchor_candidates)
+        href = str(candidate["href"])
+        logger.info("Adjunto seleccionado mediante enlace: %s", candidate.get("text") or href)
+        clicked = False
+        for anchor in driver.find_elements(By.CSS_SELECTOR, "a[href]"):
+            if canonical_url(anchor.get_attribute("href") or "") == canonical_url(href):
+                driver.execute_script("arguments[0].scrollIntoView({block:'center'});", anchor)
+                driver.execute_script("arguments[0].click();", anchor)
+                clicked = True
+                break
+        if not clicked:
+            driver.execute_script("window.location.href = arguments[0];", href)
+    else:
+        visual = buscar_control_excel_visual(driver)
+        if not visual or visual.get("element") is None:
+            details = visual.get("candidates", []) if visual else []
+            raise RuntimeError(
+                "No se encontró el Excel del control 'Adjuntar plantilla'. "
+                f"Candidatos visibles: {details}"
+            )
+        control = visual["element"]
+        logger.info("Adjunto visual seleccionado: %s", visual.get("text"))
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'});", control)
+        driver.execute_script("arguments[0].click();", control)
 
     downloaded = esperar_descarga(
         item_dir,
@@ -802,9 +868,9 @@ def confirmar_fuera_de_cola(
         time.sleep(wait_seconds)
         pending = obtener_pendientes(driver, query_url, logger)
         if all(canonical_url(candidate.url) != target for candidate in pending):
-            logger.info("Aprobación confirmada: el caso ya no figura En curso.")
+            logger.info("Aprobación confirmada: el caso ya no figura Enviado.")
             return True
-        logger.warning("El caso aún figura En curso (verificación %d/%d).", attempt, attempts)
+        logger.warning("El caso aún figura Enviado (verificación %d/%d).", attempt, attempts)
     return False
 
 
@@ -818,7 +884,7 @@ def limpiar_estado_resuelto(state: dict, pending: list[NintexItem], logger: logg
     pending_keys = {canonical_url(item.url) for item in pending}
     resolved = [key for key in state if key not in pending_keys]
     for key in resolved:
-        logger.info("Eliminando estado local de un caso que ya no está En curso: %s", key)
+        logger.info("Eliminando estado local de un caso que ya no está Enviado: %s", key)
         state.pop(key, None)
     if resolved:
         guardar_estado(state)
