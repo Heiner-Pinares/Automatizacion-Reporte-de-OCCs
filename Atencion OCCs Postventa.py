@@ -22,6 +22,8 @@ from contextlib import contextmanager
 import io
 import csv
 import time
+import re
+import unicodedata
 
 
 
@@ -637,7 +639,68 @@ def validar_no_vacios(df: pd.DataFrame, columnas: list, contexto: str):
 
 
 def normalizar_nombre_columna(col):
-    return str(col).strip().upper().replace(' ', '_')
+    texto = unicodedata.normalize('NFKD', str(col).strip())
+    texto = ''.join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r'[^A-Z0-9]+', '_', texto.upper()).strip('_')
+
+
+
+
+ESQUEMA_CASO_1 = [
+    ('FEC INICIO', ('FEC_INICIO',)),
+    ('TELEFONO', ('TELEFONO',)),
+    ('RESULTADO', ('RESULTADO',)),
+    ('DEPARTAMENTO', ('DEPARTAMENTO',)),
+    ('PROVINCIA', ('PROVINCIA',)),
+    ('DISTRITO', ('DISTRITO',)),
+    ('USUARIO', ('USUARIO',)),
+    ('NUMERO_INTERACCION', ('CASO_ID', 'NUMERO_INTERACCION')),
+    ('TIPO DE LINEA', ('TIPO_DE_LINEA',)),
+    ('CUSTOMER_ID', ('CUSTOMER_ID', 'CUSTOMER_ID_')),
+    ('ESTADO', ('ESTADO',)),
+    ('CICLO', ('CICLO',)),
+    ('PLAN', ('PLAN',)),
+    ('CARGO_FIJO', ('CARGO_FIJO',)),
+    ('IMPORTE', ('IMPORTE_AJUSTE_CON_IGV', 'IMPORTE')),
+    ('FECHA_CREACION_CASO_EXCEL', ('FECHA_DERIVACION_AJUSTE', 'FECHA_CREACION_CASO_EXCEL')),
+    ('DERIVACION', ('DERIVACION', 'AREA_ENCARGADA')),
+]
+
+
+ESQUEMA_CASO_2 = ESQUEMA_CASO_1 + [
+    ('VALID_FROM', ('VALID_FROM', 'VALIDFROM')),
+    ('CONTADOR', ('CONTADOR',)),
+]
+
+
+def seleccionar_columnas_por_encabezado(
+    df_raw: pd.DataFrame,
+    esquema: list[tuple[str, tuple[str, ...]]]
+) -> pd.DataFrame:
+    disponibles = {}
+    for columna in df_raw.columns:
+        disponibles.setdefault(normalizar_nombre_columna(columna), columna)
+
+    seleccionadas = []
+    nombres_salida = []
+    faltantes = []
+    for nombre_salida, aliases in esquema:
+        columna_origen = next(
+            (disponibles[alias] for alias in aliases if alias in disponibles),
+            None,
+        )
+        if columna_origen is None:
+            faltantes.append(f'{nombre_salida} ({"/".join(aliases)})')
+            continue
+        seleccionadas.append(columna_origen)
+        nombres_salida.append(nombre_salida)
+
+    if faltantes:
+        raise ValueError('Faltan columnas requeridas: ' + ', '.join(faltantes))
+
+    resultado = df_raw.loc[:, seleccionadas].copy()
+    resultado.columns = nombres_salida
+    return resultado
 
 
 
@@ -674,23 +737,45 @@ def detectar_caso_archivo(archivo_excel: str, logger) -> tuple[str, pd.DataFrame
 
 
     if tiene_valid_from and tiene_contador:
-        logger.info('Caso detectado por nombre de columnas: CASO_2')
-        return 'CASO_2', df_raw.iloc[:, :19].copy()
+        try:
+            df_caso_2 = seleccionar_columnas_por_encabezado(df_raw, ESQUEMA_CASO_2)
+            logger.info('Caso detectado por nombre de columnas: CASO_2')
+            return 'CASO_2', df_caso_2
+        except ValueError as exc:
+            if cantidad_columnas == 19:
+                logger.warning(
+                    'No se pudo mapear CASO_2 por encabezados (%s). '
+                    'Se usará el formato posicional histórico de 19 columnas.',
+                    exc,
+                )
+                return 'CASO_2', df_raw.iloc[:, :19].copy()
+            raise
 
 
-    if cantidad_columnas >= 19:
-        logger.info('Caso detectado por cantidad de columnas: CASO_2')
-        return 'CASO_2', df_raw.iloc[:, :19].copy()
+    try:
+        df_caso_1 = seleccionar_columnas_por_encabezado(df_raw, ESQUEMA_CASO_1)
+        logger.info('Caso detectado por encabezados requeridos: CASO_1')
+        return 'CASO_1', df_caso_1
+    except ValueError as exc:
+        if cantidad_columnas == 17:
+            logger.warning(
+                'No se pudo mapear CASO_1 por encabezados (%s). '
+                'Se usará el formato posicional histórico de 17 columnas.',
+                exc,
+            )
+            return 'CASO_1', df_raw.iloc[:, :17].copy()
 
 
-    if cantidad_columnas >= 17:
-        logger.info('Caso detectado por cantidad de columnas: CASO_1')
-        return 'CASO_1', df_raw.iloc[:, :17].copy()
+        raise ValueError(
+            f'No se pudo detectar un formato compatible. El archivo tiene '
+            f'{cantidad_columnas} columnas. {exc}'
+        ) from exc
 
 
     raise ValueError(
         f"No se pudo detectar el caso. El archivo tiene {cantidad_columnas} columnas. "
-        f"CASO_1 requiere al menos 17 columnas y CASO_2 requiere 19 columnas."
+        f"CASO_1 requiere los encabezados esperados y CASO_2 además requiere "
+        f"VALID_FROM y CONTADOR."
     )
 
 
