@@ -199,6 +199,7 @@ def crear_driver(download_dir: Path, logger: logging.Logger):
     options.add_argument("--disable-features=InsecureDownloadWarnings")
     options.add_argument("--auth-server-allowlist=wfportalnintex")
     options.add_argument("--auth-negotiate-delegate-allowlist=wfportalnintex")
+    options.page_load_strategy = "eager"
     if env_bool("NINTEX_HEADLESS", False):
         options.add_argument("--headless=new")
         options.add_argument("--window-size=1920,1080")
@@ -254,15 +255,30 @@ def configurar_descargas(driver, download_dir: Path) -> None:
 
 
 def esperar_pagina(driver, timeout: int = 120) -> None:
+    from selenium.webdriver.common.by import By
+
+    started = time.time()
     deadline = time.time() + timeout
+    last_state = "desconocido"
+    last_error = None
     while time.time() < deadline:
         try:
-            if driver.execute_script("return document.readyState") in {"interactive", "complete"}:
+            last_state = driver.execute_script("return document.readyState")
+            if last_state in {"interactive", "complete"}:
                 return
-        except Exception:
-            pass
+            # SharePoint clásico puede mantener readyState en "loading" por
+            # recursos internos aunque el DOM necesario ya esté disponible.
+            if time.time() - started >= 10 and driver.find_elements(By.TAG_NAME, "body"):
+                return
+        except Exception as exc:
+            last_error = exc
         time.sleep(0.5)
-    raise TimeoutError("La página no terminó de cargar dentro del tiempo esperado.")
+    details = f" Estado observado: {last_state}."
+    if last_error:
+        details += f" Último error: {last_error}"
+    raise TimeoutError(
+        "La página no terminó de cargar dentro del tiempo esperado." + details
+    )
 
 
 def esperar_descarga(download_dir: Path, existentes: set[Path], timeout: int) -> Path:
