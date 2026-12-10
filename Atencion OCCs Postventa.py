@@ -21,6 +21,7 @@ from sshtunnel import SSHTunnelForwarder
 from contextlib import contextmanager
 import io
 import csv
+import time
 
 
 
@@ -295,16 +296,40 @@ def paramiko_connection(
             ssh_port = port
 
 
-        ssh = paramiko.SSHClient()
-        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        max_attempts = max(1, int(os.environ.get('SSH_CONNECT_ATTEMPTS', '3')))
+        retry_delay = max(0.0, float(os.environ.get('SSH_RETRY_DELAY', '5')))
+        connect_timeout = max(1.0, float(os.environ.get('SSH_CONNECT_TIMEOUT', '30')))
 
 
-        ssh.connect(
-            username=username,
-            password=password,
-            hostname=ssh_host,
-            port=ssh_port,
-        )
+        for attempt in range(1, max_attempts + 1):
+            ssh = paramiko.SSHClient()
+            ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+
+
+            try:
+                ssh.connect(
+                    username=username,
+                    password=password,
+                    hostname=ssh_host,
+                    port=ssh_port,
+                    timeout=connect_timeout,
+                    banner_timeout=connect_timeout,
+                    auth_timeout=connect_timeout,
+                )
+                break
+            except Exception as exc:
+                ssh.close()
+                ssh = None
+                if attempt >= max_attempts:
+                    raise
+                logging.getLogger('Carga de tramas OCC').warning(
+                    'Conexión SSH fallida (%s). Reintento %s de %s en %.1f segundos...',
+                    exc,
+                    attempt + 1,
+                    max_attempts,
+                    retry_delay,
+                )
+                time.sleep(retry_delay)
 
 
         sftp = ssh.open_sftp()
