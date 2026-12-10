@@ -27,7 +27,7 @@ SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
       <s:AttributeType name="ows_CS_x0020_Servicio" rs:name="CS Servicio" />
     </s:ElementType>
   </s:Schema>
-  <rs:data ItemCount="3">
+  <rs:data ItemCount="4">
     <z:row ows_FileLeafRef="123;#000123.xml" ows_VF_x0020_Estado="string;#Enviado"
            ows_CS_x0020_Servicio="string;#Falla en el servicio"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000123.xml" />
@@ -37,6 +37,9 @@ SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
     <z:row ows_FileLeafRef="125;#000125.xml" ows_VF_x0020_Estado="string;#Enviado"
            ows_CS_x0020_Servicio="string;#Otro servicio"
            ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000125.xml" />
+    <z:row ows_FileLeafRef="126;#000126.xml" ows_VF_x0020_Estado="string;#Pendiente Cierre"
+           ows_CS_x0020_Servicio="string;#Falla en el servicio"
+           ows_ServerUrl="/dir/operacionescomerciales/ServiciosFacturacion/ServiciosFacturacion/000126.xml" />
   </rs:data>
 </xml>
 """
@@ -64,6 +67,21 @@ class NintexHelpersTest(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].nombre, "000123.xml")
         self.assertEqual(items[0].servicio, "Falla en el servicio")
+
+    def test_obtener_pendientes_permite_estado_cierre(self):
+        class FakeDriver:
+            @staticmethod
+            def execute_async_script(*_args):
+                return {"status": 200, "text": SAMPLE_XML}
+
+        items = obtener_pendientes(
+            FakeDriver(),
+            SAMPLE_QUERY,
+            logging.getLogger("test"),
+            estados=["Pendiente Cierre"],
+        )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].nombre, "000126.xml")
 
     def test_seleccionar_adjunto_prioriza_control(self):
         selected = seleccionar_adjunto(

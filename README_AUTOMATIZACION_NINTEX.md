@@ -11,9 +11,11 @@ Por cada formulario:
 3. Ejecuta `Atencion OCCs Postventa.py` entregándole la ruta en
    `ARCHIVO_EXCEL`.
 4. Si el proceso Oracle/SFTP devuelve código 0, selecciona
-   **APROBAR/APROBADO**, presiona **ENVIAR** y confirma que el formulario salió
-   de la cola.
-5. Si ocurre un error, no lo aprueba y continúa con el siguiente formulario.
+   **APROBAR/APROBADO**, presiona **ENVIAR** y espera **Pendiente Cierre**.
+5. Abre nuevamente el formulario, escribe **finalizado** en los comentarios de
+   **Cierre de atención**, presiona **ENVIAR** y confirma **Finalizado**.
+6. Si ocurre un error, conserva la etapa alcanzada para continuar sin repetir
+   Oracle/SFTP ni la aprobación.
 
 ## Preparación del servidor
 
@@ -84,8 +86,16 @@ simultáneas.
 Los logs se escriben en `logs\nintex_occ_*.log`.
 
 `estado_nintex.json` solo aparece si la carga Oracle/SFTP terminó correctamente
-pero la aprobación Nintex falló. En la siguiente ejecución se reintenta
-únicamente la aprobación, evitando duplicar el procesamiento.
+pero la aprobación o el cierre Nintex todavía no terminaron. En la siguiente
+ejecución se reanuda únicamente la etapa pendiente, evitando duplicar el
+procesamiento.
+
+Para cerrar de forma segura un caso específico que ya estaba en
+**Pendiente Cierre** antes de incorporar esta etapa:
+
+```bat
+Ejecutar_Reporte_OCCs.bat --cerrar-item C19264-2026-12-07T14_27_11.xml
+```
 
 Los Excel descargados se conservan en `entradas_nintex` para trazabilidad.
 

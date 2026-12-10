@@ -85,6 +85,14 @@ def env_int(name: str, default: int) -> int:
     return int(value) if value else default
 
 
+def env_list(name: str, default: str) -> list[str]:
+    return [
+        value.strip()
+        for value in os.getenv(name, default).split(",")
+        if value.strip()
+    ]
+
+
 def normalizar(value: object) -> str:
     text = "" if value is None else str(value)
     text = unicodedata.normalize("NFKD", text)
@@ -521,7 +529,12 @@ def _find_column(columns: Iterable[str], exact_candidates: Iterable[str], contai
     )
 
 
-def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[NintexItem]:
+def obtener_pendientes(
+    driver,
+    query_url: str,
+    logger: logging.Logger,
+    estados: Iterable[str] | None = None,
+) -> list[NintexItem]:
     xml_text = fetch_con_sesion(driver, query_url)
     rows, columns = parsear_items(xml_text, query_url)
     if not rows:
@@ -539,9 +552,14 @@ def obtener_pendientes(driver, query_url: str, logger: logging.Logger) -> list[N
         "servicio",
     )
     nombre_col = _find_column(columns, ["Nombre", "Name"], "nombre")
+    valores_estado = (
+        estados
+        if estados is not None
+        else os.getenv("NINTEX_PENDING_STATES", "Enviado").split(",")
+    )
     estados_objetivo = {
         normalizar(value)
-        for value in os.getenv("NINTEX_PENDING_STATES", "Enviado").split(",")
+        for value in valores_estado
         if value.strip()
     }
     servicios_objetivo = {
@@ -902,7 +920,7 @@ def seleccionar_aprobar(driver, logger: logging.Logger) -> None:
     logger.info("Opción APROBAR/APROBADO seleccionada.")
 
 
-def enviar_formulario(driver, logger: logging.Logger) -> None:
+def enviar_formulario(driver, logger: logging.Logger, despues_de=None) -> None:
     from selenium.common.exceptions import NoAlertPresentException
     from selenium.webdriver.common.by import By
 
@@ -921,6 +939,19 @@ def enviar_formulario(driver, logger: logging.Logger) -> None:
         )
         if normalizar(text) in tokens:
             controls.append(element)
+    if despues_de is not None and len(controls) > 1:
+        posteriores = [
+            element
+            for element in controls
+            if driver.execute_script(
+                "return Boolean(arguments[0].compareDocumentPosition(arguments[1]) "
+                "& Node.DOCUMENT_POSITION_FOLLOWING);",
+                despues_de,
+                element,
+            )
+        ]
+        if posteriores:
+            controls = posteriores[:1]
     if len(controls) != 1:
         raise RuntimeError(f"Se esperó un botón ENVIAR y se encontraron {len(controls)}.")
 
@@ -957,23 +988,126 @@ def aprobar_item(driver, item: NintexItem, logger: logging.Logger) -> None:
     enviar_formulario(driver, logger)
 
 
-def confirmar_fuera_de_cola(
+def _buscar_comentario_cierre(driver):
+    return driver.execute_script(
+        r"""
+        const norm = value => (value || '').normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ').trim().toLowerCase();
+        const visible = element => {
+            const style = window.getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            return style.display !== 'none' && style.visibility !== 'hidden'
+                && rect.width > 0 && rect.height > 0 && !element.disabled;
+        };
+        const ownText = element => norm(Array.from(element.childNodes)
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent).join(' '));
+        const sections = Array.from(document.querySelectorAll('body *'))
+            .filter(element => {
+                const text = ownText(element) || norm(element.innerText);
+                return text.includes('cierre de atencion') && text.length <= 100;
+            });
+        if (!sections.length) return null;
+        sections.sort((a, b) => {
+            const aText = (ownText(a) || norm(a.innerText)).length;
+            const bText = (ownText(b) || norm(b.innerText)).length;
+            return aText - bText;
+        });
+        const section = sections[0];
+        const fields = Array.from(document.querySelectorAll(
+            "textarea, input[type='text'], input:not([type])"
+        )).filter(element => visible(element) && Boolean(
+            section.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
+        ));
+        if (!fields.length) return null;
+        const scored = fields.map((element, index) => {
+            const rowText = norm(element.closest('tr')?.innerText || '');
+            const parentText = norm(element.parentElement?.innerText || '');
+            let score = 0;
+            if (rowText.includes('comentario')) score += 100;
+            if (parentText.includes('comentario')) score += 50;
+            if (element.tagName.toLowerCase() === 'textarea') score += 20;
+            return {element, score, index};
+        });
+        scored.sort((a, b) => b.score - a.score || a.index - b.index);
+        return scored[0].element;
+        """
+    )
+
+
+def cerrar_atencion(driver, item: NintexItem, logger: logging.Logger) -> None:
+    comentario = os.getenv("NINTEX_CLOSE_COMMENT", "finalizado").strip() or "finalizado"
+    logger.info("Abriendo formulario para Cierre de atención: %s", item.url)
+    driver.get(item.url)
+    esperar_pagina(driver)
+    time.sleep(3)
+    field = _buscar_comentario_cierre(driver)
+    if field is None:
+        raise RuntimeError(
+            "No se encontró el campo Comentarios posterior a 'Cierre de atención'."
+        )
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'});", field)
+    field.click()
+    field.clear()
+    field.send_keys(comentario)
+    driver.execute_script(
+        "arguments[0].dispatchEvent(new Event('input', {bubbles:true}));"
+        "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));"
+        "arguments[0].dispatchEvent(new Event('blur', {bubbles:true}));",
+        field,
+    )
+    value = driver.execute_script("return arguments[0].value || '';", field)
+    if value.strip() != comentario:
+        raise RuntimeError(
+            f"El comentario de cierre no quedó registrado. Valor observado: {value!r}"
+        )
+    logger.info("Comentario de Cierre de atención escrito: %s", comentario)
+    enviar_formulario(driver, logger, despues_de=field)
+
+
+def obtener_estado_item(driver, query_url: str, item: NintexItem) -> str | None:
+    xml_text = fetch_con_sesion(driver, query_url)
+    rows, columns = parsear_items(xml_text, query_url)
+    if not rows:
+        return None
+    estado_col = _find_column(
+        columns,
+        ["VF Estado", "WF Estado", "Estado", "Estado del flujo", "Workflow Status"],
+        "estado",
+    )
+    target = canonical_url(item.url)
+    for row in rows:
+        if canonical_url(row.get("__url__", "")) == target:
+            return row.get(estado_col, "")
+    return None
+
+
+def confirmar_estado_item(
     driver,
     query_url: str,
     item: NintexItem,
+    estados_esperados: Iterable[str],
+    etapa: str,
     logger: logging.Logger,
-) -> bool:
-    attempts = env_int("NINTEX_CONFIRM_ATTEMPTS", 4)
+) -> str | None:
+    attempts = env_int("NINTEX_STATE_CONFIRM_ATTEMPTS", 12)
     wait_seconds = env_int("NINTEX_CONFIRM_INTERVAL", 5)
-    target = canonical_url(item.url)
+    expected = {normalizar(value) for value in estados_esperados if value.strip()}
     for attempt in range(1, attempts + 1):
         time.sleep(wait_seconds)
-        pending = obtener_pendientes(driver, query_url, logger)
-        if all(canonical_url(candidate.url) != target for candidate in pending):
-            logger.info("Aprobación confirmada: el caso ya no figura Enviado.")
-            return True
-        logger.warning("El caso aún figura Enviado (verificación %d/%d).", attempt, attempts)
-    return False
+        current = obtener_estado_item(driver, query_url, item)
+        if current is not None and normalizar(current) in expected:
+            logger.info("%s confirmada. Estado actual: %s", etapa, current)
+            return current
+        logger.warning(
+            "%s aún no confirmada. Estado actual: %s (verificación %d/%d).",
+            etapa,
+            current or "no encontrado",
+            attempt,
+            attempts,
+        )
+    return None
 
 
 def _item_work_dir(item: NintexItem) -> Path:
@@ -982,11 +1116,11 @@ def _item_work_dir(item: NintexItem) -> Path:
     return INBOX_DIR / f"{datetime.now():%Y%m%d_%H%M%S}_{nombre_seguro(identifier)}"
 
 
-def limpiar_estado_resuelto(state: dict, pending: list[NintexItem], logger: logging.Logger) -> None:
-    pending_keys = {canonical_url(item.url) for item in pending}
-    resolved = [key for key in state if key not in pending_keys]
+def limpiar_estado_resuelto(state: dict, active: list[NintexItem], logger: logging.Logger) -> None:
+    active_keys = {canonical_url(item.url) for item in active}
+    resolved = [key for key in state if key not in active_keys]
     for key in resolved:
-        logger.info("Eliminando estado local de un caso que ya no está Enviado: %s", key)
+        logger.info("Eliminando estado local de un caso que ya no está activo: %s", key)
         state.pop(key, None)
     if resolved:
         guardar_estado(state)
@@ -1011,22 +1145,91 @@ def ejecutar(args: argparse.Namespace) -> int:
             list_url = os.getenv("NINTEX_URL", DEFAULT_NINTEX_URL).strip()
             query_url = obtener_url_consulta(driver, list_url, WORK_DIR, logger)
             state = cargar_estado()
+            close_states = env_list("NINTEX_CLOSE_STATES", "Pendiente Cierre")
+            final_states = env_list("NINTEX_FINAL_STATES", "Finalizado")
+
+            if args.cerrar_item:
+                closing = obtener_pendientes(
+                    driver,
+                    query_url,
+                    logger,
+                    estados=close_states,
+                )
+                identifier = normalizar(args.cerrar_item)
+                matches = [
+                    item
+                    for item in closing
+                    if identifier in {
+                        normalizar(item.nombre),
+                        normalizar(item.url),
+                    }
+                ]
+                if len(matches) != 1:
+                    raise RuntimeError(
+                        f"Se esperaba un caso en Pendiente Cierre para {args.cerrar_item!r} "
+                        f"y se encontraron {len(matches)}."
+                    )
+                item = matches[0]
+                cerrar_atencion(driver, item, logger)
+                if not confirmar_estado_item(
+                    driver,
+                    query_url,
+                    item,
+                    final_states,
+                    "Cierre de atención",
+                    logger,
+                ):
+                    raise RuntimeError(
+                        "Se envió el Cierre de atención, pero no se confirmó el estado Finalizado."
+                    )
+                state.pop(canonical_url(item.url), None)
+                guardar_estado(state)
+                logger.info("CASO FINALIZADO | %s", item.nombre)
+                return 0
 
             while True:
                 pending = obtener_pendientes(driver, query_url, logger)
-                limpiar_estado_resuelto(state, pending, logger)
+                closing = obtener_pendientes(
+                    driver,
+                    query_url,
+                    logger,
+                    estados=close_states,
+                )
+                limpiar_estado_resuelto(state, pending + closing, logger)
+                closing_recovery = [
+                    item
+                    for item in closing
+                    if state.get(canonical_url(item.url), {}).get("automation_success")
+                ]
+                ordered = closing_recovery + pending
+                candidates = []
+                candidate_keys: set[str] = set()
+                for item in ordered:
+                    key = canonical_url(item.url)
+                    if key in attempted_this_run or key in candidate_keys:
+                        continue
+                    candidate_keys.add(key)
+                    candidates.append(item)
                 candidates = [
                     item
-                    for item in pending
+                    for item in candidates
                     if canonical_url(item.url) not in attempted_this_run
                 ]
                 if not candidates:
                     break
 
                 if args.solo_listar:
-                    for item in candidates:
+                    for item in pending:
                         logger.info(
                             "PENDIENTE | %s | Estado: %s | Servicio: %s | %s",
+                            item.nombre,
+                            item.estado,
+                            item.servicio,
+                            item.url,
+                        )
+                    for item in closing_recovery:
+                        logger.info(
+                            "CIERRE RECUPERABLE | %s | Estado: %s | Servicio: %s | %s",
                             item.nombre,
                             item.estado,
                             item.servicio,
@@ -1050,7 +1253,22 @@ def ejecutar(args: argparse.Namespace) -> int:
                 )
                 try:
                     previous = state.get(key, {})
-                    if previous.get("automation_success"):
+                    in_closing = normalizar(item.estado) in {
+                        normalizar(value) for value in close_states
+                    }
+                    if in_closing:
+                        logger.info(
+                            "El caso ya está en Pendiente Cierre; se reintentará "
+                            "únicamente el Cierre de atención."
+                        )
+                        state[key] = {
+                            **previous,
+                            **asdict(item),
+                            "automation_success": True,
+                            "approval_success": True,
+                        }
+                        guardar_estado(state)
+                    elif previous.get("automation_success"):
                         logger.info(
                             "La automatización OCC ya terminó en una ejecución anterior; "
                             "se reintentará únicamente la aprobación Nintex."
@@ -1067,21 +1285,51 @@ def ejecutar(args: argparse.Namespace) -> int:
                         }
                         guardar_estado(state)
 
-                    if args.sin_aprobar:
+                    if args.sin_aprobar and not in_closing:
                         logger.warning("Modo --sin-aprobar: el formulario no será modificado.")
                         processed += 1
                         continue
 
-                    aprobar_item(driver, item, logger)
-                    if not confirmar_fuera_de_cola(driver, query_url, item, logger):
+                    if not in_closing:
+                        aprobar_item(driver, item, logger)
+                        approval_state = confirmar_estado_item(
+                            driver,
+                            query_url,
+                            item,
+                            close_states,
+                            "Aprobación",
+                            logger,
+                        )
+                        if not approval_state:
+                            raise RuntimeError(
+                                "Se envió la aprobación, pero no se confirmó Pendiente Cierre. "
+                                "El procesamiento queda guardado para reanudar sin repetir Oracle/SFTP."
+                            )
+                        state[key] = {
+                            **state.get(key, {}),
+                            "approval_success": True,
+                            "approved_at": datetime.now().isoformat(timespec="seconds"),
+                            "approval_state": approval_state,
+                        }
+                        guardar_estado(state)
+
+                    cerrar_atencion(driver, item, logger)
+                    if not confirmar_estado_item(
+                        driver,
+                        query_url,
+                        item,
+                        final_states,
+                        "Cierre de atención",
+                        logger,
+                    ):
                         raise RuntimeError(
-                            "Se envió el formulario, pero no se confirmó el cambio de estado. "
-                            "El procesamiento queda guardado para reintentar solo la aprobación."
+                            "Se envió el Cierre de atención, pero no se confirmó Finalizado. "
+                            "El estado local permite reintentar solo el cierre."
                         )
                     state.pop(key, None)
                     guardar_estado(state)
                     processed += 1
-                    logger.info("CASO COMPLETADO | %s", item.nombre)
+                    logger.info("CASO FINALIZADO | %s", item.nombre)
                 except Exception:
                     failures += 1
                     logger.exception("ERROR atendiendo %s. El caso no se marcará como completado.", item.nombre)
@@ -1127,6 +1375,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="Máximo de casos a atender; 0 procesa toda la cola.",
+    )
+    parser.add_argument(
+        "--cerrar-item",
+        default="",
+        metavar="NOMBRE_O_URL",
+        help=(
+            "Completa únicamente Cierre de atención para un caso exacto que ya está "
+            "en Pendiente Cierre; no ejecuta Oracle ni SFTP."
+        ),
     )
     return parser
 
