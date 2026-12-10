@@ -109,3 +109,24 @@ Ejecutar_Reporte_OCCs.bat --item C19264-2026-07-13T14_35_31.xml
 
 Se puede combinar con `--solo-listar` para comprobar primero que el caso está en
 la cola, o con `--sin-aprobar` para procesarlo sin tocar el formulario.
+
+## Antigüedad máxima de los casos
+
+Por seguridad, la cola automática solo atiende casos creados en los últimos
+`NINTEX_MAX_AGE_DAYS` días (por defecto 7), según la fecha del nombre del
+formulario (por ejemplo `C19264-2026-12-07T14_27_11.xml` = 07/12/2026 14:27).
+Los casos más antiguos o sin fecha reconocible aparecen en el log como
+`OMITIDO` y deben revisarse manualmente. `NINTEX_MAX_AGE_DAYS=0` desactiva el
+filtro (no recomendado para la ejecución diaria).
+
+## Reprocesar un Excel sin tocar Nintex
+
+Para volver a cargar Oracle y subir las tramas de un Excel ya descargado, sin
+abrir ni modificar Nintex, ejecutar directamente la automatización original:
+
+```powershell
+$env:ARCHIVO_EXCEL = "RUTA\COMPLETA\DEL\ARCHIVO.xlsx"
+$env:OPENBLAS_NUM_THREADS = "1"
+.\venv\Scripts\python.exe -u ".\Atencion OCCs Postventa.py"
+Remove-Item Env:ARCHIVO_EXCEL
+```

@@ -1,10 +1,15 @@
 import logging
+import os
 import unittest
+from datetime import datetime
+from unittest import mock
 
 from automatizar_nintex import (
     NintexItem,
     canonical_url,
     coincide_item,
+    es_reciente,
+    fecha_desde_nombre,
     normalizar,
     obtener_pendientes,
     parsear_items,
@@ -65,7 +70,8 @@ class NintexHelpersTest(unittest.TestCase):
             def execute_async_script(*_args):
                 return {"status": 200, "text": SAMPLE_XML}
 
-        items = obtener_pendientes(FakeDriver(), SAMPLE_QUERY, logging.getLogger("test"))
+        with mock.patch.dict(os.environ, {"NINTEX_MAX_AGE_DAYS": "0"}):
+            items = obtener_pendientes(FakeDriver(), SAMPLE_QUERY, logging.getLogger("test"))
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].nombre, "000123.xml")
         self.assertEqual(items[0].servicio, "Falla en el servicio")
@@ -114,6 +120,26 @@ class CoincideItemTest(unittest.TestCase):
         self.assertTrue(coincide_item(item, url))
         self.assertFalse(coincide_item(item, "C19264-2026-10-22T18_01_17.xml"))
         self.assertFalse(coincide_item(item, ""))
+
+
+class AntiguedadTest(unittest.TestCase):
+    AHORA = datetime(2026, 12, 10, 10, 0, 0)
+
+    def test_fecha_desde_nombre(self):
+        self.assertEqual(
+            fecha_desde_nombre("C19264-2026-12-07T14_27_11.xml"),
+            datetime(2026, 12, 7, 14, 27, 11),
+        )
+        self.assertIsNone(fecha_desde_nombre("000123.xml"))
+
+    def test_es_reciente_7_dias(self):
+        self.assertTrue(es_reciente("C19264-2026-12-07T14_27_11.xml", 7, self.AHORA)[0])
+        self.assertFalse(es_reciente("C19264-2026-10-22T18_01_17.xml", 7, self.AHORA)[0])
+        self.assertFalse(es_reciente("C19264-2026-07-13T14_35_31.xml", 7, self.AHORA)[0])
+        self.assertFalse(es_reciente("000123.xml", 7, self.AHORA)[0])
+
+    def test_cero_desactiva_filtro(self):
+        self.assertTrue(es_reciente("C19264-2026-07-13T14_35_31.xml", 0, self.AHORA)[0])
 
 if __name__ == "__main__":
     unittest.main()

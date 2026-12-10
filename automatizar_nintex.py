@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterable
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit, urlunsplit
@@ -120,6 +120,28 @@ def coincide_item(item: "NintexItem", identificador: str) -> bool:
     if buscado in opciones:
         return True
     return normalizar(canonical_url(item.url)) == normalizar(canonical_url(identificador))
+
+
+def fecha_desde_nombre(nombre: str) -> datetime | None:
+    """Extrae la fecha de creación del nombre Nintex, p. ej. C19264-2026-12-07T14_27_11.xml."""
+    match = re.search(r"(\d{4})-(\d{2})-(\d{2})T(\d{2})_(\d{2})_(\d{2})", nombre or "")
+    if not match:
+        return None
+    try:
+        return datetime(*(int(part) for part in match.groups()))
+    except ValueError:
+        return None
+
+
+def es_reciente(nombre: str, max_dias: int, ahora: datetime | None = None) -> tuple[bool, datetime | None]:
+    """True si el caso tiene como máximo `max_dias` de antigüedad. 0 desactiva el filtro."""
+    fecha = fecha_desde_nombre(nombre)
+    if max_dias <= 0:
+        return True, fecha
+    if fecha is None:
+        return False, None
+    ahora = ahora or datetime.now()
+    return (ahora - fecha) <= timedelta(days=max_dias), fecha
 
 
 def canonical_url(url: str) -> str:
@@ -611,6 +633,16 @@ def obtener_pendientes(
         dict(conteo_servicios.most_common()),
     )
 
+    # El filtro de antigüedad aplica solo a la cola principal (estados pendientes),
+    # no a la recuperación de cierres de casos ya procesados.
+    max_dias = env_int("NINTEX_MAX_AGE_DAYS", 7) if estados is None else 0
+    if estados is None:
+        if max_dias > 0:
+            logger.info("Antigüedad máxima permitida: %d días (según la fecha del nombre).", max_dias)
+        else:
+            logger.info("Filtro de antigüedad desactivado (NINTEX_MAX_AGE_DAYS=0).")
+    omitidos_antiguos = 0
+
     items: list[NintexItem] = []
     seen: set[str] = set()
     for row in rows:
@@ -624,6 +656,23 @@ def obtener_pendientes(
         url = row.get("__url__", "")
         if not nombre or not url:
             logger.warning("Registro pendiente sin Nombre o URL; se omite: %s", row)
+            continue
+        reciente, fecha = es_reciente(nombre, max_dias)
+        if not reciente:
+            omitidos_antiguos += 1
+            if fecha is None:
+                logger.warning(
+                    "OMITIDO (sin fecha reconocible en el nombre) | %s | revisar manualmente",
+                    nombre,
+                )
+            else:
+                logger.warning(
+                    "OMITIDO (antigüedad %d días > %d) | %s | creado %s | revisar manualmente",
+                    (datetime.now() - fecha).days,
+                    max_dias,
+                    nombre,
+                    fecha.strftime("%d/%m/%Y %H:%M"),
+                )
             continue
         key = canonical_url(url)
         if key not in seen:
@@ -644,6 +693,12 @@ def obtener_pendientes(
         estado_col,
         servicio_col,
     )
+    if omitidos_antiguos:
+        logger.warning(
+            "%d caso(s) omitido(s) por antigüedad o fecha no reconocible. "
+            "No se procesan automáticamente.",
+            omitidos_antiguos,
+        )
     return items
 
 
